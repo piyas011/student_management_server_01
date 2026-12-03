@@ -22,31 +22,54 @@ export async function connectToMongoDB() {
 }
 const connectedClient = await connectToMongoDB();
 const db = connectedClient.db("StudentManagementSystem");
-const allStudents = db.collection("allStudents");
+const studentCollection = db.collection("allStudents");
 
 app.get("/", (req, res) => {
   res.send({ massage: `Server is running on port ${PORT}` });
 });
 
+app.post("/students", async (req, res) => {
+  try {
+    const studentData = req.body;
+
+    const result = await studentCollection.insertOne(studentData);
+
+    res.status(201).send({
+      success: true,
+      message: "Student added successfully",
+      insertedId: result.insertedId,
+    });
+  } catch (error) {
+    res.status(500).send({
+      success: false,
+      message: "Failed to add student",
+      error: error.message,
+    });
+  }
+});
+
 app.get("/students", async (req, res) => {
-  const result = await allStudents.find({}).toArray();
+  const result = await studentCollection.find({}).toArray();
   res.send(result);
 });
 
 app.get("/students/:id", async (req, res) => {
   const id = req.params.id;
   const query = { _id: new ObjectId(id) };
-  const result = await allStudents.findOne(query);
+  const result = await studentCollection.findOne(query);
   res.send(result);
 });
 
 app.patch("/students/:id", async (req, res) => {
   const { id } = req.params;
 
+  // Remove _id from update data
+  const { _id, ...updateData } = req.body;
+
   const result = await studentCollection.updateOne(
     { _id: new ObjectId(id) },
     {
-      $set: req.body,
+      $set: updateData,
     },
   );
 
@@ -56,9 +79,37 @@ app.patch("/students/:id", async (req, res) => {
     });
   }
 
-  res.json({
+  res.status(200).json({
     message: "Student updated successfully",
   });
+});
+
+app.delete("/students/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+
+    const query = { _id: new ObjectId(id) };
+
+    const result = await studentCollection.deleteOne(query);
+
+    if (result.deletedCount === 0) {
+      return res.status(404).send({
+        success: false,
+        message: "Student not found",
+      });
+    }
+
+    res.send({
+      success: true,
+      message: "Student deleted successfully",
+    });
+  } catch (error) {
+    res.status(500).send({
+      success: false,
+      message: "Failed to delete student",
+      error: error.message,
+    });
+  }
 });
 
 app.listen(PORT, () => {
